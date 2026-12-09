@@ -84,6 +84,9 @@ class SourceDiffService {
     /**
      * Indexes all the files inside [sourcePath] of [projectFolder] by their path relative to [projectFolder],
      * which is what makes it possible to match each file with its counterpart on the other side of the comparison.
+     *
+     * IntelliJ's metadata is left out, because Drop Project leaves it out of the submissions it hands out (see
+     * [IdeMetadata]), so a submission that is downloaded and submitted back wouldn't have it.
      */
     private fun sourceFilesByRelativePath(projectFolder: File, sourcePath: String): Map<String, File> {
         val sourceFolder = File(projectFolder, sourcePath)
@@ -94,6 +97,7 @@ class SourceDiffService {
         return sourceFolder.walkTopDown()
             .filter { it.isFile }
             .associateBy { it.relativeTo(projectFolder).invariantSeparatorsPath }
+            .filterKeys { !IdeMetadata.matches(it) }
     }
 
     /**

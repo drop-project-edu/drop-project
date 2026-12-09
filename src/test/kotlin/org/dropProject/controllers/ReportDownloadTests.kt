@@ -35,6 +35,11 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
 import java.io.File
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.mock.web.MockMultipartFile
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.dropproject.dao.*
 import org.dropproject.data.*
 import org.dropproject.forms.SubmissionMethod
@@ -87,6 +92,53 @@ class ReportDownloadTests : ReportTestBase() {
         val downloadedFileContent = result.response.contentAsByteArray
         assertArrayEquals(Files.readAllBytes(originalZipFile.toPath()), downloadedFileContent)
 
+    }
+
+    @Test
+    fun `download original project leaves out intellij's metadata`() {
+
+        // the project zipped as students usually do it, along with the metadata of their IDE
+        val projectFolder = resourceLoader.getResource("file:src/test/sampleProjects/compact/java/projectCompilationErrors").file
+        val uploadedZipFile = File.createTempFile("with-ide-metadata", ".zip")
+        try {
+            ZipOutputStream(uploadedZipFile.outputStream()).use { zipOut ->
+                val files = projectFolder.walkTopDown().filter { it.isFile }
+                    .associate { it.relativeTo(projectFolder).invariantSeparatorsPath to it.readBytes() } +
+                        mapOf(".idea/misc.xml" to "<project />".toByteArray(),
+                            "projectCompilationErrors.iml" to "<module />".toByteArray())
+                files.forEach { (name, content) ->
+                    zipOut.putNextEntry(ZipEntry(name))
+                    zipOut.write(content)
+                    zipOut.closeEntry()
+                }
+            }
+
+            val uploadResponse = this.mvc.perform(multipart("/upload")
+                .file(MockMultipartFile("file", uploadedZipFile.name, "application/zip", uploadedZipFile.readBytes()))
+                .param("assignmentId", defaultAssignmentId)
+                .with(user(STUDENT_1)))
+                .andExpect(status().isOk)
+                .andReturn().response.contentAsString
+            val submissionId = ObjectMapper().readTree(uploadResponse).get("submissionId").asText()
+
+            val result = this.mvc.perform(get("/submissions/$submissionId/original").with(user(TEACHER_1)))
+                .andExpect(status().isOk)
+                .andReturn()
+
+            val downloadedFile = File.createTempFile("downloaded", ".zip")
+            try {
+                FileUtils.writeByteArrayToFile(downloadedFile, result.response.contentAsByteArray)
+                val entries = ZipFile(downloadedFile).use { zip -> zip.fileHeaders.map { it.fileName } }
+                assertTrue(entries.none { it.contains(".idea") || it.endsWith(".iml") },
+                    "the zip should not have intellij's metadata: ${entries}")
+                assertTrue(entries.contains("AUTHORS.txt"), "the zip should have the rest of the project: ${entries}")
+                assertTrue(entries.any { it.endsWith(".java") }, "the zip should have the rest of the project: ${entries}")
+            } finally {
+                downloadedFile.delete()
+            }
+        } finally {
+            uploadedZipFile.delete()
+        }
     }
 
     @Test

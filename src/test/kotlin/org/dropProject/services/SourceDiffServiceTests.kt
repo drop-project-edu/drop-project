@@ -384,4 +384,21 @@ class SourceDiffServiceTests {
         // renames are a known limitation: the file is counted as fully removed and fully added
         assertEquals(6, sourceDiffService.countChangedLines(reference, new))
     }
+
+    @Test
+    fun `intellij's metadata inside the source folder is not compared`() {
+
+        val content = linesOf("line 1", "line 2", "line 3")
+
+        // the downloads of a submission leave out intellij's metadata, so it can't count as a change
+        val reference = projectFolder("reference")
+        writeFile(reference, sourcePath, content)
+        writeFile(reference, "src/src.iml", linesOf("<module>", "</module>"))
+        writeFile(reference, "src/.idea/misc.xml", linesOf("<project>", "</project>"))
+
+        val new = projectFolder("new")
+        writeFile(new, sourcePath, content)
+
+        assertEquals(0, sourceDiffService.countChangedLines(reference, new))
+    }
 }

@@ -433,6 +433,67 @@ class UploadDefenseAssignmentTests : UploadTestBase() {
             submissionFixtures.zipEntryContent(zipBytes, mainFile))
     }
 
+    /**
+     * Creates a git submission of student1 to the project assignment with the code of projectOK, in a repository
+     * where they also committed IntelliJ's metadata, both at its root and inside src.
+     *
+     * @return the id of the submission (the one a defense starts from)
+     */
+    private fun gitSubmissionWithIdeMetadata(): Long {
+        val contents = kotlin.io.path.createTempDirectory("dp-ide-metadata-").toFile()
+        try {
+            sampleProjectFolder("projectOK").copyRecursively(contents)
+            File(contents, ".idea").mkdirs()
+            File(contents, ".idea/misc.xml").writeText("<project version=\"4\" />\n")
+            File(contents, "projectOK.iml").writeText("<module type=\"JAVA_MODULE\" version=\"4\" />\n")
+            File(contents, "src/src.iml").writeText("<module type=\"JAVA_MODULE\" version=\"4\" />\n")
+
+            val (gitSubmission, commitHashes) = gitFixtures.createGitSubmissionWithCommits(projectAssignmentId,
+                listOf(contents))
+            val projectAssignment = assignmentRepository.findById(projectAssignmentId).get()
+            return submissionFixtures.saveHistoricalSubmission(gitSubmission, projectAssignment,
+                assignmentGitHash = "somehash", studentCommitHash = commitHashes[0], submissionDate = Date()).id
+        } finally {
+            contents.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the download of a submission leaves out intellij's metadata`() {
+
+        val baseSubmissionId = gitSubmissionWithIdeMetadata()
+        assignmentFixtures.createDefenseAssignment()
+
+        val zipBytes = this.mvc.perform(get("/submissions/${baseSubmissionId}/original").with(user(STUDENT_1)))
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsByteArray
+
+        val zipFile = File.createTempFile("downloaded", ".zip")
+        try {
+            zipFile.writeBytes(zipBytes)
+            val entries = ZipFile(zipFile).use { zip -> zip.fileHeaders.map { it.fileName } }
+            // someone else's metadata may keep the project from opening in IntelliJ
+            assertTrue(entries.none { it.contains(".idea") || it.endsWith(".iml") },
+                "the zip should not have intellij's metadata: ${entries}")
+            assertTrue(entries.contains("src/org/dropProject/sampleAssignments/testProj/Main.java"),
+                "the zip should have the rest of the code: ${entries}")
+        } finally {
+            zipFile.delete()
+        }
+    }
+
+    @Test
+    fun `on the first phase, submitting the downloaded code is accepted even if the submission had intellij's metadata`() {
+
+        gitSubmissionWithIdeMetadata()
+        assignmentFixtures.createDefenseAssignment()
+
+        // projectOK is what the student downloads: the submitted code, without intellij's metadata
+        val submissionId = submissionFixtures.uploadProject("projectOK", defenseAssignmentId, STUDENT_1)
+
+        assertEquals(0, savedSubmission(submissionId).baseDivergenceLines)
+    }
+
     @Test
     fun `a checkpoint submission sends the student back to the upload page, not to the build report`() {
 

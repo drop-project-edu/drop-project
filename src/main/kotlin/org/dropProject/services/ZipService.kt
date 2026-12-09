@@ -38,7 +38,7 @@ import java.nio.file.Path
 class ZipService {
 
     /**
-     * Creates a ZIP File with the contents of [projectFolder].
+     * Creates a ZIP File with the contents of [projectFolder], leaving out IntelliJ's metadata (see [IdeMetadata]).
      *
      * @param zipFilename is a String with the desired name for the ZIP file
      * @param projectFolder is a File containing the directory that shall be zipped
@@ -72,6 +72,10 @@ class ZipService {
         for (file in files) {
             val entryName = baseFolder.toPath().relativize(file.toPath()).toString().replace("\\", "/") // Normalize path for ZIP format
 
+            if (IdeMetadata.matches(entryName)) {
+                continue
+            }
+
             if (file.isDirectory) {
                 // Add directory entry (required to preserve folder structure)
                 val dirEntry = ZipArchiveEntry(file, "$entryName/")
@@ -87,6 +91,29 @@ class ZipService {
                 Files.copy(file.toPath(), zipOut)
                 zipOut.closeArchiveEntry()
             }
+        }
+    }
+
+    /**
+     * The ZIP file [zipFile] without IntelliJ's metadata (see [IdeMetadata]). If it has none, that's [zipFile] itself,
+     * untouched. Otherwise, it's a temporary copy with every other entry exactly as it was in [zipFile].
+     */
+    fun withoutIdeMetadata(zipFile: File): File {
+        org.apache.commons.compress.archivers.zip.ZipFile.builder().setFile(zipFile).get().use { source ->
+            if (source.entries.toList().none { IdeMetadata.matches(it.name) }) {
+                return zipFile
+            }
+
+            val filteredZipFile = File.createTempFile(zipFile.nameWithoutExtension, ".zip")
+            ZipArchiveOutputStream(FileOutputStream(filteredZipFile)).use { zipOut ->
+                for (entry in source.entries) {
+                    if (!IdeMetadata.matches(entry.name)) {
+                        // copied as is, without decompressing and compressing it again
+                        zipOut.addRawArchiveEntry(entry, source.getRawInputStream(entry))
+                    }
+                }
+            }
+            return filteredZipFile
         }
     }
 

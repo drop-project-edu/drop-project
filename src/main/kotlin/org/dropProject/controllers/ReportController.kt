@@ -21,8 +21,6 @@ package org.dropproject.controllers
 
 import jakarta.persistence.EntityNotFoundException
 import net.lingala.zip4j.ZipFile
-import net.lingala.zip4j.model.ZipParameters
-import net.lingala.zip4j.model.enums.CompressionLevel
 import org.apache.commons.io.FileUtils
 import org.dropproject.dao.*
 import org.dropproject.data.TestType
@@ -296,7 +294,8 @@ class ReportController(
     /**
      * Controller that handles the download of a specific submission's code, in its original format, i.e. the zip file
      * that was uploaded or, for git submissions, the repository at the submitted commit (without its git history,
-     * see [SubmissionService.withSubmittedCode]). Teachers may download any
+     * see [SubmissionService.withSubmittedCode]). Either way, without IntelliJ's metadata (see [IdeMetadata]), since
+     * someone else's may keep the project from opening in IntelliJ. Teachers may download any
      * submission, while students may only download the ones that
      * [SubmissionService.studentMayDownloadOriginal] allows.
      *
@@ -340,21 +339,14 @@ class ReportController(
                 val filename = submission.group.authorsIdStr().replace(",", "_")
                 response.setHeader("Content-Disposition", "attachment; filename=${filename}.zip")
 
-                return FileSystemResource(projectFile)
+                return FileSystemResource(zipService.withoutIdeMetadata(projectFile))
             } else {  // submission by git
                 val zipFilename = submission.group.authorsIdStr().replace(",", "_")
-                val zFile = File.createTempFile(zipFilename, ".zip")
-                if (zFile.exists()) {
-                    zFile.delete();
-                }
 
                 // the repository at the submitted commit, without its history, so that the student can't get to
                 // anything that was pushed afterwards (e.g. when this is the code a defense starts from)
-                submissionService.withSubmittedCode(submission) { codeFolder ->
-                    val zipParameters = ZipParameters()
-                    zipParameters.isIncludeRootFolder = false
-                    zipParameters.compressionLevel = CompressionLevel.ULTRA
-                    ZipFile(zFile).use { it.addFolder(codeFolder, zipParameters) }
+                val zFile = submissionService.withSubmittedCode(submission) { codeFolder ->
+                    zipService.createZipFromFolder(zipFilename, codeFolder)
                 }
 
                 LOG.info("Created ${zFile.absolutePath}")
