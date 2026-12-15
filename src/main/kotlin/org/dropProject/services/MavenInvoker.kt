@@ -178,7 +178,7 @@ class MavenInvoker(
             val securityManagerDependency = Dependency()
             securityManagerDependency.artifactId = "drop-project-security-manager"
             securityManagerDependency.groupId = "org.dropproject"
-            securityManagerDependency.version = "0.2.5 "
+            securityManagerDependency.version = "0.3.0 "
             securityManagerDependency.scope = "test"
             model.dependencies.add(securityManagerDependency)
         }
