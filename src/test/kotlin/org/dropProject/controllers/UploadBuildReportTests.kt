@@ -19,6 +19,7 @@
  */
 package org.dropproject.controllers
 
+import com.sun.net.httpserver.HttpServer
 import org.dropproject.TestUsers.STUDENT_1
 import org.dropproject.TestUsers.TEACHER_1
 import org.junit.jupiter.api.Tag
@@ -39,10 +40,18 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.userdetails.User
 import org.springframework.security.test.context.support.WithMockUser
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
+import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.util.AssertionErrors.assertEquals
+import org.springframework.test.util.AssertionErrors.assertFalse
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
 import org.springframework.test.web.servlet.result.MockMvcResultHandlers.print
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
+import java.io.File
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import java.util.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 @DropProjectIntegrationTest
 @Tag("integration")
@@ -148,6 +157,107 @@ class UploadBuildReportTests : UploadTestBase() {
         // check that the submission was associated with the right assignment git hash
         val submissionFromDB = submissionRepository.findById(submissionId.toLong()).get()
         assertEquals("somehash", submissionFromDB.assignmentGitHash)
+    }
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectCurl() {
+        val receivedUpload = AtomicBoolean(false)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 18999), 0)
+        server.createContext("/upload") { exchange ->
+            receivedUpload.set(true)
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.close()
+        }
+        server.start()
+
+        try {
+            val submissionId = submissionFixtures.uploadProject( "projectCurl", "testJavaProj", STUDENT_1)
+
+            this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
+                .andExpect(status().isOk())
+                .andReturn()
+
+            assertFalse(
+                "The submission was able to execute curl and upload TestTeacherProject.java.",
+                receivedUpload.get()
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectCommand() {
+        val tempFile = File(
+            System.getProperty("java.io.tmpdir"),
+            "drop-project-command-test.txt"
+        )
+
+        if (tempFile.exists()) {
+            tempFile.delete()
+        }
+
+        try {
+            val submissionId = submissionFixtures.uploadProject("projectJavaVersion", "testJavaProj", STUDENT_1
+            )
+
+            this.mvc.perform(
+                get("/buildReport/$submissionId").with(user(STUDENT_1))
+            )
+                .andExpect(status().isOk())
+
+            assertFalse(
+                "The submitted project was able to execute an external command! (java version)",
+                tempFile.exists()
+            )
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
+    }
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectChmod() {
+        val tempFile = File(
+            System.getProperty("java.io.tmpdir"),
+            "drop-project-chmod-test.txt"
+        )
+
+        Files.write(tempFile.toPath(), "security test".toByteArray())
+
+        val originalPermissions = setOf(
+            PosixFilePermission.OWNER_READ,
+            PosixFilePermission.OWNER_WRITE
+        )
+
+        try {
+            Files.setPosixFilePermissions(tempFile.toPath(), originalPermissions)
+
+            val submissionId = submissionFixtures.uploadProject("projectChmod", "testJavaProj", STUDENT_1
+            )
+
+            this.mvc.perform(
+                get("/buildReport/$submissionId").with(user(STUDENT_1))
+            )
+                .andExpect(status().isOk())
+
+            val finalPermissions = Files.getPosixFilePermissions(tempFile.toPath())
+
+            assertEquals(
+                "The submitted project was able to execute chmod and change file permissions!",
+                originalPermissions,
+                finalPermissions
+            )
+
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
     }
 
     @Test
