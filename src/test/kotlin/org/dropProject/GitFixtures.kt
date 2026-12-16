@@ -61,10 +61,15 @@ class GitFixtures {
     @Autowired
     lateinit var dropProjectProperties: DropProjectProperties
 
+    /**
+     * Connects [studentUsername] to [gitRepository] and builds a report. By default it injects the key
+     * of the real sampleJavaSubmission repository on github; pass null keys to keep the key pair Drop
+     * Project generated on setup-git, which is enough for a [FakeGitClient] remote and needs no secrets.
+     */
     fun connectToGitRepositoryAndBuildReport(assignmentId: String, gitRepository: String,
                                              studentUsername: String,
-                                             privateKey: String = TestKeys.sampleJavaSubmissionPrivateKey,
-                                             publicKey: String = TestKeys.sampleJavaSubmissionPublicKey): Long {
+                                             privateKey: String? = TestKeys.sampleJavaSubmissionPrivateKey,
+                                             publicKey: String? = TestKeys.sampleJavaSubmissionPublicKey): Long {
 
         val student = User(studentUsername, "", mutableListOf(SimpleGrantedAuthority("ROLE_STUDENT")))
 
@@ -83,10 +88,11 @@ class GitFixtures {
         val gitSubmission = gitSubmissionRepository.findById(id).get()
         Assertions.assertFalse(gitSubmission.connected)
 
-        // inject public and private key
-        gitSubmission.gitRepositoryPrivKey = privateKey
-        gitSubmission.gitRepositoryPubKey = publicKey
-        gitSubmissionRepository.save(gitSubmission)
+        if (privateKey != null && publicKey != null) {
+            gitSubmission.gitRepositoryPrivKey = privateKey
+            gitSubmission.gitRepositoryPubKey = publicKey
+            gitSubmissionRepository.save(gitSubmission)
+        }
 
         /*** POST /student/setup-git-2 ***/
         mvc.perform(MockMvcRequestBuilders.post("/student/setup-git-2/${id}")
