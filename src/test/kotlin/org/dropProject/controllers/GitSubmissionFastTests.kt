@@ -25,7 +25,6 @@ import org.dropproject.FakeBuildRunner
 import org.dropproject.FakeClock
 import org.dropproject.FakeGitClient
 import org.dropproject.GitFixtures
-import org.dropproject.TestKeys
 import org.dropproject.TestUsers.STUDENT_1
 import org.dropproject.TestUsers.STUDENT_2
 import org.dropproject.TestUsers.TEACHER_1
@@ -178,7 +177,7 @@ class GitSubmissionFastTests {
         assignmentRepository.save(assignment)
 
         fakeClock.setNow(LocalDateTime.parse("2026-11-03T10:00:00"))
-        gitFixtures.connectToGitRepositoryAndBuildReport(defaultAssignmentId, studentRepositoryUrl, "student1")
+        connectAndBuildReport(defaultAssignmentId, studentRepositoryUrl, "student1")
 
         fakeClock.setNow(LocalDateTime.parse("2026-11-03T11:30:00"))
         this.mvc.perform(get("/upload/${defaultAssignmentId}").with(user(STUDENT_1)))
@@ -200,7 +199,7 @@ class GitSubmissionFastTests {
             .andReturn()
         assertNull(result.modelAndView!!.modelMap["gitSubmission"])
 
-        gitFixtures.connectToGitRepositoryAndBuildReport(defaultAssignmentId, studentRepositoryUrl, "student1")
+        connectAndBuildReport(defaultAssignmentId, studentRepositoryUrl, "student1")
 
         /*** GET /buildReport ***/
         val reportResult = this.mvc.perform(get("/buildReport/1").with(user(STUDENT_1)))
@@ -263,7 +262,8 @@ class GitSubmissionFastTests {
         }
     }
 
-    // goes through the first step of the git setup and returns the id of the (still unconnected) git submission
+    // goes through the first step of the git setup and returns the id of the (still unconnected) git submission,
+    // keeping the key pair generated there
     private fun setupGit(): Long {
         this.mvc.perform(post("/student/setup-git")
             .param("assignmentId", defaultAssignmentId)
@@ -272,12 +272,13 @@ class GitSubmissionFastTests {
             .andExpect(status().isOk())
             .andExpect(view().name("student-setup-git"))
 
-        val gitSubmission = gitSubmissionRepository.findAll().last()
-        gitSubmission.gitRepositoryPrivKey = TestKeys.sampleJavaSubmissionPrivateKey
-        gitSubmission.gitRepositoryPubKey = TestKeys.sampleJavaSubmissionPublicKey
-        gitSubmissionRepository.save(gitSubmission)
-        return gitSubmission.id
+        return gitSubmissionRepository.findAll().last().id
     }
+
+    // keeps the key pair generated on setup-git: the fake remote ignores it, so these tests need no secrets
+    private fun connectAndBuildReport(assignmentId: String, gitRepository: String, studentUsername: String) =
+        gitFixtures.connectToGitRepositoryAndBuildReport(assignmentId, gitRepository, studentUsername,
+            privateKey = null, publicKey = null)
 
     @Test
     fun `students can't connect a repository whose group violates the group restrictions`() {
@@ -317,8 +318,7 @@ class GitSubmissionFastTests {
     @Test
     fun `students can't generate a report if the group restrictions changed after connecting`() {
 
-        val gitSubmissionId = gitFixtures.connectToGitRepositoryAndBuildReport(defaultAssignmentId,
-            studentRepositoryUrl, "student1")
+        val gitSubmissionId = connectAndBuildReport(defaultAssignmentId, studentRepositoryUrl, "student1")
 
         // the group (with two students) was connected before the teacher restricted the assignment to individuals
         restrictGroupSize(1, 1)
