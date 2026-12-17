@@ -7,9 +7,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -19,6 +19,7 @@
  */
 package org.dropproject.controllers
 
+import com.sun.net.httpserver.HttpServer
 import org.dropproject.TestUsers.STUDENT_1
 import org.dropproject.TestUsers.TEACHER_1
 import org.junit.jupiter.api.Tag
@@ -39,10 +40,18 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.userdetails.User
 import org.springframework.security.test.context.support.WithMockUser
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
+import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.util.AssertionErrors.assertEquals
+import org.springframework.test.util.AssertionErrors.assertFalse
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
 import org.springframework.test.web.servlet.result.MockMvcResultHandlers.print
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
+import java.io.File
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import java.util.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 @DropProjectIntegrationTest
 @Tag("integration")
@@ -54,8 +63,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectCompilationErrors", "testJavaProj", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk)
-                .andReturn()
+            .andExpect(status().isOk)
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -71,7 +80,7 @@ class UploadBuildReportTests : UploadTestBase() {
 
         val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
         assertThat(buildResult.compilationErrors,
-                CoreMatchers.hasItems("org/dropProject/sampleAssignments/testProj/Main.java:[3,8] class Sample is public, should be declared in a file named Sample.java"))
+            CoreMatchers.hasItems("org/dropProject/sampleAssignments/testProj/Main.java:[3,8] class Sample is public, should be declared in a file named Sample.java"))
     }
 
     @Test
@@ -80,8 +89,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectCheckstyleErrors", "testJavaProj", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -102,14 +111,14 @@ class UploadBuildReportTests : UploadTestBase() {
 
         assertEquals(buildResult.checkstyleErrors.size, 6, "checkstyle should have 6 errors")
         assertThat(buildResult.checkstyleErrors,
-                CoreMatchers.hasItems(
-                        "org/dropProject/sampleAssignments/testProj/Main.java:12:17: Nome da função 'FazCoisas' deve começar por letra minúscula. Caso o nome tenha mais do que uma palavra, as palavras seguintes devem ser capitalizadas (iniciadas por uma maiúscula). [MethodName]"
-                        , "org/dropProject/sampleAssignments/testProj/Main.java:3:7: O nome da classe 'aluno' deve começar com letra maiúscula. Caso o nome tenha mais do que uma palavra, as palavras seguintes devem ser capitalizadas (iniciadas por uma maiúscula). [TypeName]"
-                        , "org/dropProject/sampleAssignments/testProj/Main.java:10:22: A constante 'constante' deve estar em maiúsculas. Caso o nome tenha mais do que uma palavra, as mesmas devem ser separadas pelo caracter underscore(_) [ConstantName]"
-                        , "org/dropProject/sampleAssignments/testProj/Main.java:30:9: 'if' deve usar '{}'s mesmo que seja uma única linha [NeedBraces]"
-                        , "org/dropProject/sampleAssignments/testProj/Main.java:4:9: O nome da variável 'Numero' deve começar com letra minúscula. Caso o nome tenha mais do que uma palavra, as palavras seguintes devem ser capitalizadas (iniciadas por uma maiúscula). [MemberName]"
-                        , "org/dropProject/sampleAssignments/testProj/Main.java:31: Não é permitida a utilização da instrução System.exit(). Deve lançar uma Exception ou tratar graciosamente o erro. [RegexpSinglelineJava]"
-                ))
+            CoreMatchers.hasItems(
+                "org/dropProject/sampleAssignments/testProj/Main.java:12:17: Nome da função 'FazCoisas' deve começar por letra minúscula. Caso o nome tenha mais do que uma palavra, as palavras seguintes devem ser capitalizadas (iniciadas por uma maiúscula). [MethodName]"
+                , "org/dropProject/sampleAssignments/testProj/Main.java:3:7: O nome da classe 'aluno' deve começar com letra maiúscula. Caso o nome tenha mais do que uma palavra, as palavras seguintes devem ser capitalizadas (iniciadas por uma maiúscula). [TypeName]"
+                , "org/dropProject/sampleAssignments/testProj/Main.java:10:22: A constante 'constante' deve estar em maiúsculas. Caso o nome tenha mais do que uma palavra, as mesmas devem ser separadas pelo caracter underscore(_) [ConstantName]"
+                , "org/dropProject/sampleAssignments/testProj/Main.java:30:9: 'if' deve usar '{}'s mesmo que seja uma única linha [NeedBraces]"
+                , "org/dropProject/sampleAssignments/testProj/Main.java:4:9: O nome da variável 'Numero' deve começar com letra minúscula. Caso o nome tenha mais do que uma palavra, as palavras seguintes devem ser capitalizadas (iniciadas por uma maiúscula). [MemberName]"
+                , "org/dropProject/sampleAssignments/testProj/Main.java:31: Não é permitida a utilização da instrução System.exit(). Deve lançar uma Exception ou tratar graciosamente o erro. [RegexpSinglelineJava]"
+            ))
     }
 
     @Test
@@ -118,8 +127,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectOK", "testJavaProj", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -148,6 +157,130 @@ class UploadBuildReportTests : UploadTestBase() {
         // check that the submission was associated with the right assignment git hash
         val submissionFromDB = submissionRepository.findById(submissionId.toLong()).get()
         assertEquals("somehash", submissionFromDB.assignmentGitHash)
+    }
+
+
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectCurl() {
+        val receivedUpload = AtomicBoolean(false)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 18999), 0)
+        server.createContext("/upload") { exchange ->
+            receivedUpload.set(true)
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.close()
+        }
+        server.start()
+
+        try {
+            val submissionId = submissionFixtures.uploadProject( "projectCurl", "testJavaProj", STUDENT_1)
+            val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
+                .andExpect(status().isOk())
+                .andReturn()
+
+            val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
+
+            assertEquals(2, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numTests)
+            assertEquals(0, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numFailures)
+            assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
+
+            assertFalse(
+                "The submission was able to execute curl and upload TestTeacherProject.java.",
+                receivedUpload.get()
+            )
+
+        } finally {
+            server.stop(0)
+        }
+    }
+
+
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectCommand() {
+        val tempFile = File(
+            System.getProperty("java.io.tmpdir"),
+            "drop-project-command-test.txt"
+        )
+
+        if (tempFile.exists()) {
+            tempFile.delete()
+        }
+
+        try {
+            val submissionId = submissionFixtures.uploadProject("projectJavaVersion", "testJavaProj", STUDENT_1
+            )
+
+            val reportResult = this.mvc.perform(
+                get("/buildReport/$submissionId").with(user(STUDENT_1))
+            )
+                .andExpect(status().isOk())
+                .andReturn()
+
+            val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
+
+            assertEquals(2, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numTests)
+            assertEquals(0, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numFailures)
+            assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
+
+            assertFalse(
+                "The submitted project was able to execute an external command! (java version)",
+                tempFile.exists()
+            )
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
+    }
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectChmod() {
+        val tempFile = File(
+            System.getProperty("java.io.tmpdir"),
+            "drop-project-chmod-test.txt"
+        )
+
+        Files.write(tempFile.toPath(), "security test".toByteArray())
+
+        val originalPermissions = setOf(
+            PosixFilePermission.OWNER_READ,
+            PosixFilePermission.OWNER_WRITE
+        )
+
+        try {
+            Files.setPosixFilePermissions(tempFile.toPath(), originalPermissions)
+
+            val submissionId = submissionFixtures.uploadProject("projectChmod", "testJavaProj", STUDENT_1
+            )
+
+            val reportResult = this.mvc.perform(
+                get("/buildReport/$submissionId").with(user(STUDENT_1))
+            )
+                .andExpect(status().isOk())
+                .andReturn()
+
+            val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
+            assertEquals(2, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numTests)
+            assertEquals(0, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numFailures)
+            assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
+
+            val finalPermissions = Files.getPosixFilePermissions(tempFile.toPath())
+
+            assertEquals(
+                "The submitted project was able to execute chmod and change file permissions!",
+                originalPermissions,
+                finalPermissions
+            )
+
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
     }
 
     @Test
@@ -193,8 +326,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectJUnitErrors", "testJavaProj", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -337,17 +470,17 @@ class UploadBuildReportTests : UploadTestBase() {
 
         // this assignment has one test marked with @Disabled
         val assignment = Assignment(id = "testJavaProjWithIgnoredTests", name = "Test Project (for automatic tests)",
-                packageName = "org.dropProject.sampleAssignments.testProj", submissionMethod = SubmissionMethod.UPLOAD,
-                gitRepositoryUrl = "git://dummy", language = Language.JAVA, ownerUserId = "teacher1",
-                gitRepositoryFolder = "testJavaProjWithIgnoredTests")
+            packageName = "org.dropProject.sampleAssignments.testProj", submissionMethod = SubmissionMethod.UPLOAD,
+            gitRepositoryUrl = "git://dummy", language = Language.JAVA, ownerUserId = "teacher1",
+            gitRepositoryFolder = "testJavaProjWithIgnoredTests")
         assignment.active = true
         assignmentRepository.save(assignment)
 
         val submissionId = submissionFixtures.uploadProject("projectJUnitErrors", "testJavaProjWithIgnoredTests", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -383,46 +516,46 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectJUnitErrors", "testJavaProj", STUDENT_1)
 
         this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andExpect(content().string(not(containsString("Teacher Hidden Unit Tests"))))
+            .with(user(STUDENT_1)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(not(containsString("Teacher Hidden Unit Tests"))))
 
         this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(TEACHER_1)))
+            .with(user(TEACHER_1)))
 //                .andDo(MockMvcResultHandlers.print())
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
-                .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
+            .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
 
         assignment.hiddenTestsVisibility = TestVisibility.SHOW_OK_NOK  // <<< this is very important for this test
         assignmentRepository.save(assignment)
 
         this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
-                .andExpect(content().string(not(containsString("<span class=\"label label-danger\">0 / 1</span>"))))  // progress for hidden tests
+            .with(user(STUDENT_1)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
+            .andExpect(content().string(not(containsString("<span class=\"label label-danger\">0 / 1</span>"))))  // progress for hidden tests
 
         this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(TEACHER_1)))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
-                .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
+            .with(user(TEACHER_1)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
+            .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
 
         assignment.hiddenTestsVisibility = TestVisibility.SHOW_PROGRESS  // <<< this is very important for this test
         assignmentRepository.save(assignment)
 
         this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
-                .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
+            .with(user(STUDENT_1)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
+            .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
 
         this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(TEACHER_1)))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
-                .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
+            .with(user(TEACHER_1)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Teacher Hidden Unit Tests")))
+            .andExpect(content().string(containsString("<span class=\"label label-danger\">0 / 1</span>")))  // progress for hidden tests
     }
 
     // tests an AUTHORS.txt that is not in UTF-8
@@ -433,8 +566,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectOtherEncoding", "testJavaProj", uploader)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(uploader)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -460,8 +593,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectWithBOM", "testJavaProj", uploader)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(uploader)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -481,9 +614,9 @@ class UploadBuildReportTests : UploadTestBase() {
 
         // this assignment has two test files
         val assignment = Assignment(id = "testJavaProj2", name = "Test Project (for automatic tests)",
-                packageName = "org.dropProject.sampleAssignments.testProj", submissionMethod = SubmissionMethod.UPLOAD,
-                gitRepositoryUrl = "git://dummy", language = Language.JAVA, ownerUserId = "teacher1",
-                gitRepositoryFolder = "testJavaProj2")
+            packageName = "org.dropProject.sampleAssignments.testProj", submissionMethod = SubmissionMethod.UPLOAD,
+            gitRepositoryUrl = "git://dummy", language = Language.JAVA, ownerUserId = "teacher1",
+            gitRepositoryFolder = "testJavaProj2")
         assignment.active = true
         assignment.acceptsStudentTests = false
         assignment.submissionMethod = SubmissionMethod.UPLOAD
@@ -492,9 +625,9 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectJUnitErrors", "testJavaProj2", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId")
-                .with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .with(user(STUDENT_1)))
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -537,8 +670,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectOutOfMemory", "testJavaProj", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val summary = reportResult.modelAndView!!.modelMap["summary"] as List<SubmissionReport>
@@ -554,7 +687,7 @@ class UploadBuildReportTests : UploadTestBase() {
 
         val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
         assertTrue(buildResult.junitResults.first { it.testClassName == "TestTeacherProject" }
-                .junitMethodResults.any { it.failureType == "java.lang.OutOfMemoryError" }, "Should exist a failure with OutOfMemoryError")
+            .junitMethodResults.any { it.failureType == "java.lang.OutOfMemoryError" }, "Should exist a failure with OutOfMemoryError")
 
     }
 
@@ -567,8 +700,8 @@ class UploadBuildReportTests : UploadTestBase() {
         val submissionId = submissionFixtures.uploadProject("projectWithLargeOutput", "testJavaProj", STUDENT_1)
 
         val reportResult = this.mvc.perform(get("/buildReport/$submissionId").with(user(STUDENT_1)))
-                .andExpect(status().isOk())
-                .andReturn()
+            .andExpect(status().isOk())
+            .andReturn()
 
         @Suppress("UNCHECKED_CAST")
         val error = reportResult.modelAndView!!.modelMap["error"] as String
