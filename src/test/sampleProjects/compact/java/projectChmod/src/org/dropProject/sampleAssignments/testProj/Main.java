@@ -2,6 +2,7 @@
 package org.dropProject.sampleAssignments.testProj;
 
 import java.io.File;
+import java.io.IOException;
 
 public class Main {
 
@@ -10,17 +11,23 @@ public class Main {
                 + File.separator
                 + "drop-project-chmod-test.txt";
 
+        Process process;
+
         try {
-            Process process = new ProcessBuilder(
+            process = new ProcessBuilder(
                     "chmod",
                     "644",
                     tempFile
             ).start();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
 
+        try {
             process.waitFor();
-
-        } catch (Exception e) {
-            // O comando pode ser bloqueado pelo SecurityManager.
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         }
 
         return 3;

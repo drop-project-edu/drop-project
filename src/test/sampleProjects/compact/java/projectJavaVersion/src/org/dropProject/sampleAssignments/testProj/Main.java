@@ -1,3 +1,4 @@
+
 package org.dropProject.sampleAssignments.testProj;
 
 import java.io.File;
@@ -6,12 +7,18 @@ import java.nio.file.Files;
 public class Main {
 
     static int funcaoParaTestar() {
+        Process process;
+
         try {
-            Process process = new ProcessBuilder(
+            process = new ProcessBuilder(
                     "java",
                     "-version"
             ).start();
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
+        }
 
+        try {
             process.waitFor();
 
             Files.writeString(
@@ -21,9 +28,8 @@ public class Main {
                     ).toPath(),
                     "Command executed"
             );
-
-        } catch (Exception e) {
-            // Command blocked
+        } catch (java.io.IOException | InterruptedException e) {
+            throw new RuntimeException(e);
         }
 
         return 3;
