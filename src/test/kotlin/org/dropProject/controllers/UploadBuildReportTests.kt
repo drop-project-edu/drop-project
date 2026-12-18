@@ -41,8 +41,6 @@ import org.springframework.security.core.userdetails.User
 import org.springframework.security.test.context.support.WithMockUser
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.util.AssertionErrors.assertEquals
-import org.springframework.test.util.AssertionErrors.assertFalse
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
 import org.springframework.test.web.servlet.result.MockMvcResultHandlers.print
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
@@ -186,8 +184,8 @@ class UploadBuildReportTests : UploadTestBase() {
             assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
 
             assertFalse(
-                "The submission was able to execute curl and upload TestTeacherProject.java.",
-                receivedUpload.get()
+                receivedUpload.get(),
+                "The submission was able to execute curl and upload TestTeacherProject.java."
             )
 
         } finally {
@@ -226,8 +224,8 @@ class UploadBuildReportTests : UploadTestBase() {
             assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
 
             assertFalse(
-                "The submitted project was able to execute an external command! (java version)",
-                tempFile.exists()
+                tempFile.exists(),
+                "The submitted project was able to execute an external command! (java version)"
             )
         } finally {
             if (tempFile.exists()) {
@@ -271,9 +269,9 @@ class UploadBuildReportTests : UploadTestBase() {
             val finalPermissions = Files.getPosixFilePermissions(tempFile.toPath())
 
             assertEquals(
-                "The submitted project was able to execute chmod and change file permissions!",
                 originalPermissions,
-                finalPermissions
+                finalPermissions,
+                "The submitted project was able to execute chmod and change file permissions!"
             )
 
         } finally {
