@@ -37,12 +37,16 @@ import org.dropproject.services.AssignmentTeacherFiles
 import org.dropproject.services.GitClient
 import org.dropproject.services.ReportService
 import org.dropproject.services.StudentService
+import org.dropproject.services.SubmissionService
 import org.dropproject.services.SubmissionGitService
 import org.dropproject.services.TeacherAuthorizationService
 import org.dropproject.storage.StorageService
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.io.File
 import java.security.Principal
 import java.util.*
@@ -62,8 +66,13 @@ class McpService(
     val submissionGitService: SubmissionGitService,
     val request: HttpServletRequest,
     private val personalTokenRepository: PersonalTokenRepository,
-    val teacherAuthorizationService: TeacherAuthorizationService
+    val teacherAuthorizationService: TeacherAuthorizationService,
+    val submissionService: SubmissionService,
+    transactionManager: PlatformTransactionManager
 ) {
+
+    // for the commands that don't run asynchronously, see callTool
+    private val transactionTemplate = TransactionTemplate(transactionManager)
 
     fun getInitializeResult(): McpInitializeResult {
         return McpInitializeResult(
@@ -99,9 +108,15 @@ class McpService(
      * @param principal The authenticated principal making the request
      * @return The tool execution result
      */
-    @Transactional  // overrides the read-only transaction of the class, since some of the tools write
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)  // each command decides, see runsAsynchronously
     fun callTool(toolName: String, arguments: Map<String, Any>, principal: Principal): McpToolCallResult {
-        return ToolCommand.from(toolName, arguments).handle(this, principal)
+        val command = ToolCommand.from(toolName, arguments)
+
+        return if (command.runsAsynchronously) {
+            command.handle(this, principal)
+        } else {
+            transactionTemplate.execute { command.handle(this, principal) }!!
+        }
     }
 
     /**

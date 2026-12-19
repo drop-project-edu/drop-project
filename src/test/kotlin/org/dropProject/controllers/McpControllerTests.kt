@@ -680,6 +680,22 @@ class McpControllerTests: ApiTestSupport {
                                 "active"
                             ]
                         }
+                    },
+                    {
+                        "name": "rebuild_submission",
+                        "description": "Fully rebuild a submission: build and test it again with the assignment files (e.g. the teacher's tests) as they are now, instead of the ones it was originally built with. Use it after changing an assignment's tests, to apply them to submissions that were already evaluated. The original submission is kept unchanged: the rebuild becomes a new submission, whose ID is returned. The build runs in the background, so use get_submission_info on the new submission to see its results. Only the owner of the assignment and the teachers authorized on it can use this tool.",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "submissionId": {
+                                    "type": "number",
+                                    "description": "The numeric ID of the submission to rebuild"
+                                }
+                            },
+                            "required": [
+                                "submissionId"
+                            ]
+                        }
                     }
                     ]
                 }
@@ -1997,5 +2013,52 @@ class McpControllerTests: ApiTestSupport {
             getBearerToken("teacher2"))
 
         assertThat(response, containsString("is only available to its owner"))
+    }
+
+    @Test
+    fun `mcp rebuild submission creates a new submission and keeps the original`() {
+        val submissionId = submissionFixtures.uploadProject("projectOK", "testJavaProj", STUDENT_1)
+
+        val response = callTool("rebuild_submission", """{"submissionId": $submissionId}""",
+            getBearerToken("teacher1"))
+
+        val rebuiltSubmission = submissionRepository.findAll().single { it.id != submissionId.toLong() }
+        assertThat(response, containsString("Submission $submissionId was rebuilt as submission ${rebuiltSubmission.id}"))
+        assertThat(response, containsString("**Status:** ${SubmissionStatus.VALIDATED_REBUILT.description}"))
+        assertThat(response, not(containsString("\"error\"")))
+
+        // the rebuild is a clone of the original submission, which is kept as it was
+        assertEquals(SubmissionStatus.VALIDATED_REBUILT, rebuiltSubmission.getStatus())
+        assertEquals(STUDENT_1.username, rebuiltSubmission.submitterUserId)
+        assertEquals(SubmissionStatus.VALIDATED, submissionRepository.findById(submissionId.toLong()).get().getStatus())
+    }
+
+    @Test
+    fun `try to rebuild a submission of another teacher's assignment`() {
+        val submissionId = submissionFixtures.uploadProject("projectOK", "testJavaProj", STUDENT_1)
+
+        val response = callTool("rebuild_submission", """{"submissionId": $submissionId}""",
+            getBearerToken("teacher2"))
+
+        assertThat(response, containsString("is only available to its owner"))
+        assertEquals(1, submissionRepository.count())
+    }
+
+    @Test
+    fun `try to rebuild a submission with a student token`() {
+        val submissionId = submissionFixtures.uploadProject("projectOK", "testJavaProj", STUDENT_1)
+
+        val response = callTool("rebuild_submission", """{"submissionId": $submissionId}""",
+            getBearerToken("student1", "ROLE_STUDENT"))
+
+        assertThat(response, containsString("Only teachers can rebuild submissions"))
+        assertEquals(1, submissionRepository.count())
+    }
+
+    @Test
+    fun `try to rebuild a submission that doesn't exist`() {
+        val response = callTool("rebuild_submission", """{"submissionId": 999}""", getBearerToken("teacher1"))
+
+        assertThat(response, containsString("Submission with ID 999 not found"))
     }
 }

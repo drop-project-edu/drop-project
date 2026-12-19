@@ -38,6 +38,15 @@ sealed interface ToolCommand {
      */
     fun handle(service: McpService, principal: Principal): McpToolCallResult
 
+    /**
+     * Whether [handle] starts work that goes on after it returns (e.g. a build), which has to see what the command
+     * wrote. Such a command runs without a transaction, so that each write is committed right away: inside one, the
+     * work could start before the transaction commits and then wouldn't find what the command wrote. The other
+     * commands run inside a transaction, so that everything they write is committed (or rolled back) together.
+     */
+    val runsAsynchronously: Boolean
+        get() = false
+
     companion object {
         private val commandFactories: Map<String, (Map<String, Any>) -> ToolCommand> = mapOf(
             "get_assignment_info" to GetAssignmentInfo::from,
@@ -53,7 +62,8 @@ sealed interface ToolCommand {
             "edit_assignment" to EditAssignment::from,
             "connect_assignment" to ConnectAssignment::from,
             "refresh_assignment" to RefreshAssignment::from,
-            "set_assignment_active" to SetAssignmentActive::from
+            "set_assignment_active" to SetAssignmentActive::from,
+            "rebuild_submission" to RebuildSubmission::from
         )
 
         /**
@@ -90,7 +100,8 @@ sealed interface ToolCommand {
                 EditAssignment.toMcpTool(),
                 ConnectAssignment.toMcpTool(),
                 RefreshAssignment.toMcpTool(),
-                SetAssignmentActive.toMcpTool()
+                SetAssignmentActive.toMcpTool(),
+                RebuildSubmission.toMcpTool()
             )
         }
     }

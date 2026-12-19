@@ -707,6 +707,47 @@ class SubmissionService(
     }
 
     /**
+     * Builds [submission] again with the assignment files as they are now (e.g. after the teacher fixed or added
+     * tests), instead of the ones it was originally built with.
+     *
+     * The original submission is preserved: the rebuild is a new [Submission], a clone of the original one, so that
+     * both results remain available.
+     *
+     * The build itself runs asynchronously, so this must not be called inside a transaction: the build could start
+     * before the new submission is committed, and then it wouldn't find it.
+     *
+     * @param submission is the [Submission] to rebuild
+     * @param assignment is the [Assignment] that [submission] belongs to
+     * @param principal is a [Principal] representing the teacher that requested the rebuild
+     *
+     * @return the new [Submission] that holds the result of the rebuild
+     */
+    fun rebuildFull(submission: Submission, assignment: Assignment, principal: Principal): Submission {
+
+        LOG.info("Rebuilding full ${submission.id}")
+
+        val rebuiltSubmission = Submission(submissionId = submission.submissionId,
+                gitSubmissionId = submission.gitSubmissionId,
+                submissionDate = submission.submissionDate,
+                submitterUserId = submission.submitterUserId,
+                assignmentId = submission.assignmentId,
+                assignmentGitHash = submission.assignmentGitHash,
+                submissionFolder = submission.submissionFolder,
+                status = SubmissionStatus.SUBMITTED_FOR_REBUILD.code,
+                statusDate = Date())
+        rebuiltSubmission.group = submission.group
+
+        val projectFolder = getOriginalProjectFolder(rebuiltSubmission)
+        val authors = getProjectAuthors(File(projectFolder, "AUTHORS.txt"))
+
+        saveSubmissionAndUpdateAssignmentMetrics(rebuiltSubmission)
+        buildSubmission(projectFolder, assignment, authors.joinToString(separator = "|"), rebuiltSubmission,
+                asyncExecutor, teacherRebuild = true, principal = principal)
+
+        return rebuiltSubmission
+    }
+
+    /**
      * Builds and tests a [Submission].
      *
      * @property projectFolder is a File

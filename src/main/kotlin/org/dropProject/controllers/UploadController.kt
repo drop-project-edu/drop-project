@@ -467,31 +467,12 @@ class UploadController(
     fun rebuildFull(@PathVariable submissionId: Long,
                 principal: Principal) : String {
 
-        LOG.info("Rebuilding full ${submissionId}")
-
         val submission = submissionRepository.findById(submissionId).orElse(null) ?: throw SubmissionNotFoundException(submissionId)
 
         val assignment = assignmentRepository.findById(submission.assignmentId)
             .orElseThrow { EntityNotFoundException("Assignment ${submission.assignmentId} not found") }
 
-        // create another submission that is a clone of this one, to preserve the original submission
-        val rebuiltSubmission = Submission(submissionId = submission.submissionId,
-                gitSubmissionId = submission.gitSubmissionId,
-                submissionDate = submission.submissionDate,
-                submitterUserId = submission.submitterUserId,
-                assignmentId = submission.assignmentId,
-                assignmentGitHash = submission.assignmentGitHash,
-                submissionFolder = submission.submissionFolder,
-                status = SubmissionStatus.SUBMITTED_FOR_REBUILD.code,
-                statusDate = Date())
-        rebuiltSubmission.group = submission.group
-
-        val projectFolder = submissionService.getOriginalProjectFolder(rebuiltSubmission)
-        val authors = submissionService.getProjectAuthors(File(projectFolder, "AUTHORS.txt"))
-
-        submissionService.saveSubmissionAndUpdateAssignmentMetrics(rebuiltSubmission)
-        submissionService.buildSubmission(projectFolder, assignment, authors.joinToString(separator = "|"), rebuiltSubmission,
-                asyncExecutor, teacherRebuild = true, principal = principal)
+        val rebuiltSubmission = submissionService.rebuildFull(submission, assignment, principal)
 
         return "redirect:/buildReport/${rebuiltSubmission.id}";
     }
