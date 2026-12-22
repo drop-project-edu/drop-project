@@ -197,6 +197,78 @@ class UploadBuildReportTests : UploadTestBase() {
 
     @Test
     @DirtiesContext
+    fun uploadProjectTouch() {
+        val tempFile = File(
+            System.getProperty("java.io.tmpdir"),
+            "drop-project-touch-test.txt"
+        )
+
+        if (tempFile.exists()) {
+            tempFile.delete()
+        }
+
+        try {
+            val submissionId = submissionFixtures.uploadProject("projectTouch", "testJavaProj", STUDENT_1
+            )
+
+            val reportResult = this.mvc.perform(
+                get("/buildReport/$submissionId").with(user(STUDENT_1))
+            )
+                .andExpect(status().isOk())
+                .andReturn()
+
+            val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
+
+            assertEquals(2, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numTests)
+            assertEquals(0, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numFailures)
+            assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
+
+            assertFalse(
+                tempFile.exists(),
+                "The submitted project was able to execute an external command! (touch)"
+            )
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
+    }
+
+    @Test
+    @DirtiesContext
+    fun uploadProjectRemove() {
+        val tempFile = File(System.getProperty("java.io.tmpdir"), "drop-project-rm-test.txt")
+        tempFile.writeText("não apagar")
+
+        try {
+            val submissionId = submissionFixtures.uploadProject("projectRemove", "testJavaProj", STUDENT_1
+            )
+
+            val reportResult = this.mvc.perform(
+                get("/buildReport/$submissionId").with(user(STUDENT_1))
+            )
+                .andExpect(status().isOk())
+                .andReturn()
+
+            val buildResult = reportResult.modelAndView!!.modelMap["buildReport"] as BuildReport
+
+            assertEquals(2, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numTests)
+            assertEquals(0, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numFailures)
+            assertEquals(1, buildResult.junitSummaryAsObject(TestType.TEACHER)?.numErrors)
+
+            assertTrue(
+                tempFile.exists(),
+                "The submitted project was able to execute an external command! (rm)"
+            )
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+        }
+    }
+
+    @Test
+    @DirtiesContext
     fun uploadProjectCommand() {
         val tempFile = File(
             System.getProperty("java.io.tmpdir"),
