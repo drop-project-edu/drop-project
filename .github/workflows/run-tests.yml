@@ -21,6 +21,7 @@ jobs:
       - name: Set DP_M2_HOME
         run: echo "DP_M2_HOME=$(mvn -v | grep 'Maven home' | cut -d' ' -f3-)" >> $GITHUB_ENV
       - name: Build with Maven
+        id: tests
         env:
           DP_MVN_REPO: ~/.m2
           DP_SAMPLE_JAVA_ASSIGNMENT_PRIVATE_KEY: ${{ secrets.DP_SAMPLE_JAVA_ASSIGNMENT_PRIVATE_KEY }}
@@ -30,12 +31,17 @@ jobs:
         # since it is calibrated for the full suite
         run: |
           if [ -n "$DP_SAMPLE_JAVA_ASSIGNMENT_PRIVATE_KEY" ]; then
+            echo "suite=full" >> "$GITHUB_OUTPUT"
             mvn --batch-mode --update-snapshots verify
           else
             echo "Test ssh keys not available (pull request from a fork?) - running the fast suite only"
+            echo "suite=fast" >> "$GITHUB_OUTPUT"
             mvn --batch-mode --update-snapshots test -Pfast
           fi
+      # the coverage of the fast suite is not comparable with the full suite's, so uploading it
+      # would make codecov report a false drop in coverage
       - name: Upload coverage to Codecov
+        if: steps.tests.outputs.suite == 'full'
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
